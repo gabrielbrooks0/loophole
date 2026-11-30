@@ -115,6 +115,14 @@ All notable changes to Loophole are documented here.
 
 ### Rule updates
 
+- **SQLI002 (Python) — Django `.raw()`/`.extra()` and SQLAlchemy
+  `text()` (fixes #89)** — the Python SQL sinks now also cover
+  `Model.objects.raw()` / `Model.raw()` and `.extra(where=[...])` on a
+  Django manager/queryset receiver, plus `text()` when imported from
+  sqlalchemy, reusing the existing dynamic/taint decision so
+  parameterised usage (`raw("... %s", [id])`, `text("... :id")`) stays
+  silent. Vulnerable + clean fixtures in `py_vuln.py` / `py_clean.py`.
+
 - **COOKIE001** — cookies with `Secure` explicitly disabled are now
   flagged (fixes #163): `res.cookie(..., { httpOnly: true,
   secure: false })` (JS), `set_cookie(..., httponly=True,

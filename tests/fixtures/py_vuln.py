@@ -249,3 +249,32 @@ def tpl():
 
 
 env = Environment(autoescape=False)  # XSS006 (autoescape off)
+
+
+# --- Issue #89: Django .raw()/.extra() and SQLAlchemy text() ---
+from sqlalchemy import text
+
+
+def django_raw_fstring(request):
+    name = request.GET["name"]  # tainted (Django)
+    return User.objects.raw(f"SELECT * FROM users WHERE name = '{name}'")  # SQLI002 (interpolated)
+
+
+def django_raw_percent(request):
+    name = request.GET["name"]  # tainted (Django)
+    return User.objects.raw("SELECT * FROM users WHERE name = '%s'" % name)  # SQLI002 (% format)
+
+
+def django_extra_where(request):
+    name = request.GET["name"]  # tainted (Django)
+    return User.objects.extra(where=["name = '%s'" % name])  # SQLI002 (% format)
+
+
+def sqlalchemy_text_fstring(request):
+    name = request.args.get("name")  # tainted
+    return text(f"SELECT * FROM users WHERE name = '{name}'")  # SQLI002 (interpolated)
+
+
+def django_raw_tainted(request):
+    q = request.GET["q"]  # tainted (Django)
+    return User.objects.raw(q)  # SQLI002 (tainted)

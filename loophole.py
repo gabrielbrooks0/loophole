@@ -1652,10 +1652,46 @@ def _sqli_js(ctx):
     return out
 
 
+def _django_manager_receiver(line, m):
+    """True when a .raw()/.extra() call sits on a Django manager/queryset.
+
+    Accepts `Model.objects.raw(` and `Model.raw(` (a capitalized,
+    model-class receiver). A bare lowercase name (e.g. `qs.raw(`) cannot
+    be proven a queryset, so it does not count.
+    """
+    recv = line[:m.start()].rstrip()
+    mm = re.search(r"([\w.]+)$", recv)
+    if not mm:
+        return False
+    chain = mm.group(1)
+    if chain.endswith(".objects"):
+        return True
+    return chain.rsplit(".", 1)[-1][:1].isupper()
+
+
 def _sqli_py(ctx):
     out = []
+    # SQLAlchemy's text() is only a sink when the file imports it from
+    # sqlalchemy (issue #89); a bare text() elsewhere is not SQL.
+    text = "\n".join(ctx.lines)
+    sa_text = (re.search(
+        r"from\s+sqlalchemy[\w.]*\s+import\s+[^#\n]*\btext\b", text)
+        is not None or "sqlalchemy.text(" in text)
     for i, line in enumerate(ctx.lines, 1):
         args = call_args(line, r"\.(execute|executemany|executescript)")
+        sink = "execute"
+        if args is None:
+            # Django raw-SQL escape hatches (issue #89): .raw()/.extra()
+            # on a manager/queryset receiver. Parameterised usage
+            # (raw("... %s", [id])) stays silent via the placeholder
+            # check below.
+            m = re.search(r"\.(raw|extra)\s*\(", line)
+            if m is not None and _django_manager_receiver(line, m):
+                args = call_args(line, r"\.(raw|extra)")
+                sink = m.group(1)
+            elif sa_text:
+                args = call_args(line, r"\btext")
+                sink = "text"
         if args is None:
             continue
         first = _first_arg(args).strip()
@@ -1673,12 +1709,12 @@ def _sqli_py(ctx):
                                "SQL injection via string formatting (Python)",
                                i, SQLI_WHY, SQLI_FIX,
                                taint=_taint_note(taint_var, taint_src,
-                                                 "execute")))
+                                                 sink)))
         elif taint_var and not has_placeholder:
             out.append(ctx.hit(
                 "SQLI002", "high", "Tainted input into SQL execute (Python)",
                 i, SQLI_WHY, SQLI_FIX,
-                taint=_taint_note(taint_var, taint_src, "execute")))
+                taint=_taint_note(taint_var, taint_src, sink)))
     return out
 
 

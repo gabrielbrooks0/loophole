@@ -145,6 +145,26 @@ def django_run_safe(request):
     subprocess.run(["/usr/bin/echo", cmd], shell=False)  # CMD002-safe
 
 
+# --- Issue #89: Django .raw()/.extra() and SQLAlchemy text() (safe forms) ---
+# Parameterised usage stays silent: values are bound, never in the SQL text.
+from sqlalchemy import text
+
+
+def django_raw_params(request):
+    uid = request.GET["id"]
+    return User.objects.raw("SELECT * FROM users WHERE id = %s", [uid])  # SQLI002-safe
+
+
+def django_extra_params(request):
+    uid = request.GET["id"]
+    return User.objects.extra(where=["id = %s"], params=[uid])  # SQLI002-safe
+
+
+def sqlalchemy_text_bind(request):
+    uid = request.args.get("id")
+    return text("SELECT * FROM users WHERE id = :id")  # SQLI002-safe
+
+
 # --- Issue #88: exec()/compile() on literal strings stay clean ---
 exec("x = 1")  # EVAL001-safe: literal string, nothing dynamic
 compile("x = 1", "<string>", "exec")  # EVAL001-safe: constant source
